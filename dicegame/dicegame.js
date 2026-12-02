@@ -34,34 +34,41 @@ var SKILLS = [
 
 var ROLL_COOLDOWN_MS = 320;
 var isRollCoolingDown = false;
-var SKILL_GRAPH_NODE_SIZE = 86;
-var SKILL_GRAPH_WIDTH = 2000;
-var SKILL_GRAPH_HEIGHT = 1100;
+var SKILL_GRAPH_NODE_WIDTH = 148;
+var SKILL_GRAPH_NODE_HEIGHT = 92;
+var SKILL_GRAPH_WIDTH = 552;
+var SKILL_GRAPH_HEIGHT = 480;
 var selectedSkillId = null;
 var SKILL_GRAPH_LAYOUT = {};
+var skillTreeBranchId = "luckyEdge";
+var skillTreeView = window.matchMedia("(max-width: 600px)").matches ? "list" : "graph";
+var skillTreeManualView = false;
+var skillTreeZoom = 1;
+var skillTreePreviousOverflow = "";
+var skillTreeDragging = false;
 
 function buildSkillGraphLayout() {
     return {
-        luckyEdge: { x: 180, y: 90 },
-        sharperEdge: { x: 90, y: 290 },
-        heavyEdge: { x: 270, y: 290 },
-        keenEdge: { x: 40, y: 500 },
-        brutalEdge: { x: 210, y: 500 },
-        reliableEdge: { x: 380, y: 500 },
+        luckyEdge: { x: 202, y: 26 },
+        sharperEdge: { x: 104, y: 180 },
+        heavyEdge: { x: 300, y: 180 },
+        keenEdge: { x: 6, y: 354 },
+        brutalEdge: { x: 202, y: 354 },
+        reliableEdge: { x: 398, y: 354 },
 
-        momentum: { x: 700, y: 90 },
-        greaterMomentum: { x: 610, y: 290 },
-        criticalMomentum: { x: 790, y: 290 },
-        overflowMomentum: { x: 610, y: 500 },
-        burstMomentum: { x: 760, y: 500 },
-        deadlyMomentum: { x: 910, y: 500 },
+        momentum: { x: 202, y: 26 },
+        greaterMomentum: { x: 104, y: 180 },
+        criticalMomentum: { x: 300, y: 180 },
+        overflowMomentum: { x: 6, y: 354 },
+        burstMomentum: { x: 202, y: 354 },
+        deadlyMomentum: { x: 398, y: 354 },
 
-        secondChance: { x: 1220, y: 90 },
-        saferChance: { x: 1130, y: 290 },
-        echoChance: { x: 1310, y: 290 },
-        steadierChance: { x: 1080, y: 500 },
-        tripleEcho: { x: 1240, y: 500 },
-        doubleRoll: { x: 1400, y: 500 }
+        secondChance: { x: 202, y: 26 },
+        saferChance: { x: 104, y: 180 },
+        echoChance: { x: 300, y: 180 },
+        steadierChance: { x: 6, y: 354 },
+        tripleEcho: { x: 202, y: 354 },
+        doubleRoll: { x: 398, y: 354 }
     };
 }
 
@@ -340,408 +347,403 @@ function buySkill(skillId) {
 }
 
 function toggleSkillTree() {
+    var panel = document.getElementById("skill-tree-panel");
+    if (panel.open) {
+        panel.close();
+        return;
+    }
     if (progression.totalRolls < SKILL_TREE_UNLOCK_ROLLS) {
         return;
     }
-
-    var panel = document.getElementById("skill-tree-panel");
-    var opening = !panel.classList.contains("open");
-    panel.classList.toggle("open");
+    skillTreePreviousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    panel.showModal();
+    document.getElementById("skill-tree-toggle").setAttribute("aria-expanded", "true");
     updateSkillTreeUI();
-
-    if (opening) {
-        centerSkillTreeOnActiveNode(true);
-    }
+    requestAnimationFrame(function () {
+        fitSkillTree();
+        focusSelectedSkill();
+    });
 }
 
 function isSkillTreePanelOpen() {
     var panel = document.getElementById("skill-tree-panel");
-    return !!panel && panel.classList.contains("open");
+    return !!panel && panel.open;
 }
 
 function scrollSkillTreeBy(deltaX, deltaY) {
     var viewport = document.getElementById("skill-tree-viewport");
-    if (!viewport) {
-        return;
+    if (viewport) {
+        viewport.scrollBy({ left: deltaX, top: deltaY, behavior: "auto" });
     }
-
-    viewport.scrollBy({
-        left: deltaX,
-        top: deltaY,
-        behavior: "smooth"
-    });
 }
 
-function setupSkillTreeKeyboardNavigation() {
-    var viewport = document.getElementById("skill-tree-viewport");
-    if (!viewport) {
-        return;
+function getSkillRootId(skillId) {
+    var skill = getSkillById(skillId);
+    while (skill && skill.parentSkill) {
+        skill = getSkillById(skill.parentSkill);
     }
-
-    viewport.addEventListener("keydown", function (event) {
-        if (!isSkillTreePanelOpen()) {
-            return;
-        }
-
-        if (event.key === "ArrowLeft") {
-            event.preventDefault();
-            scrollSkillTreeBy(-220, 0);
-        } else if (event.key === "ArrowRight") {
-            event.preventDefault();
-            scrollSkillTreeBy(220, 0);
-        } else if (event.key === "ArrowUp") {
-            event.preventDefault();
-            scrollSkillTreeBy(0, -180);
-        } else if (event.key === "ArrowDown") {
-            event.preventDefault();
-            scrollSkillTreeBy(0, 180);
-        }
-    });
+    return skill ? skill.id : null;
 }
 
 function getVisibleSkills() {
     return SKILLS.filter(function (skill) {
-        return skill.type === "root" || isSkillOwned(skill.parentSkill);
+        return getSkillRootId(skill.id) === skillTreeBranchId;
     });
 }
 
 function getSkillStatusInfo(skill) {
-    var owned = isSkillOwned(skill.id);
-    var lockedByBranchChoice = isSkillLockedByBranchChoice(skill.id);
-    var parentMissing = !!skill.parentSkill && !isSkillOwned(skill.parentSkill);
-    var canBuy = canBuySkill(skill.id);
-
-    if (owned) {
+    if (isSkillOwned(skill.id)) {
+        return { label: "Owned", stateClass: "owned", message: "This skill is active and already owned.", canBuy: false };
+    }
+    var ancestor = skill;
+    while (ancestor) {
+        if (isSkillLockedByBranchChoice(ancestor.id)) {
+            var chosen = getSkillById(getOwnedSkillInBranchGroup(ancestor.branchGroup));
+            return {
+                label: "Path closed", stateClass: "branch-locked", canBuy: false,
+                message: "You chose " + chosen.name + ". This alternative path is unavailable."
+            };
+        }
+        ancestor = ancestor.parentSkill ? getSkillById(ancestor.parentSkill) : null;
+    }
+    if (skill.parentSkill && !isSkillOwned(skill.parentSkill)) {
         return {
-            label: "Owned",
-            stateClass: "owned",
-            message: "This skill is active and already owned.",
-            canBuy: false
+            label: "Requires parent", stateClass: "locked", canBuy: false,
+            message: "Buy " + getSkillById(skill.parentSkill).name + " first."
         };
     }
-
-    if (lockedByBranchChoice) {
-        return {
-            label: "Unavailable (Branch Locked)",
-            stateClass: "branch-locked",
-            message: "Another skill in this branch path is already owned.",
-            canBuy: false
-        };
+    if (canBuySkill(skill.id)) {
+        return { label: "Available", stateClass: "available", message: "This skill is available to buy.", canBuy: true };
     }
-
-    if (parentMissing) {
-        return {
-            label: "Locked",
-            stateClass: "locked",
-            message: "Buy the parent skill to reveal and unlock this branch.",
-            canBuy: false
-        };
-    }
-
-    if (canBuy) {
-        return {
-            label: "Available",
-            stateClass: "available",
-            message: "This skill is available to buy.",
-            canBuy: true
-        };
-    }
-
+    var needed = skill.cost - progression.skillPoints;
     return {
-        label: "Locked",
-        stateClass: "locked",
-        message: "Not enough skill points to buy this skill.",
-        canBuy: false
+        label: "Need " + needed + " point" + (needed === 1 ? "" : "s"), stateClass: "locked", canBuy: false,
+        message: "Earn " + needed + " more skill point" + (needed === 1 ? "" : "s") + " to buy this skill."
     };
 }
 
-function getPreferredSkillFocusId() {
-    if (selectedSkillId && getSkillById(selectedSkillId)) {
-        return selectedSkillId;
+function setSkillTreeView(view, manual) {
+    skillTreeView = view === "list" ? "list" : "graph";
+    if (manual) skillTreeManualView = true;
+    var container = document.getElementById("skills-container");
+    container.dataset.view = skillTreeView;
+    document.getElementById("skill-tree-panel").dataset.view = skillTreeView;
+    document.getElementById("skill-tree-viewport").hidden = skillTreeView !== "graph";
+    document.getElementById("skill-tree-list").hidden = skillTreeView !== "list";
+    var controls = document.getElementById("skill-tree-graph-controls");
+    if (controls) controls.hidden = skillTreeView !== "graph";
+    document.querySelectorAll("[data-skill-view]").forEach(function (button) {
+        button.setAttribute("aria-pressed", String(button.dataset.skillView === skillTreeView));
+    });
+    if (isSkillTreePanelOpen() && skillTreeView === "graph") {
+        requestAnimationFrame(fitSkillTree);
     }
-
-    if (isSkillOwned("secondChance")) {
-        return "secondChance";
-    }
-
-    if (isSkillOwned("momentum")) {
-        return "momentum";
-    }
-
-    if (isSkillOwned("luckyEdge")) {
-        return "luckyEdge";
-    }
-
-    return "momentum";
 }
 
-function centerSkillTreeOnActiveNode(forceCenter) {
+function setSkillTreeBranch(branchId) {
+    var skill = getSkillById(branchId);
+    if (!skill || skill.parentSkill) return;
+    skillTreeBranchId = branchId;
+    selectedSkillId = branchId;
+    renderSkills();
+    document.getElementById("skill-tree-list").scrollTop = 0;
+    requestAnimationFrame(fitSkillTree);
+}
+
+function setSkillTreeZoom(zoom, preserveCenter) {
     var viewport = document.getElementById("skill-tree-viewport");
-    if (!viewport) {
-        return;
+    var canvas = document.getElementById("skill-tree-canvas");
+    var stage = document.getElementById("skill-tree-stage");
+    if (!viewport || !canvas || !stage) return;
+    var oldZoom = skillTreeZoom;
+    var centerX = (viewport.scrollLeft + viewport.clientWidth / 2 - stage.offsetLeft) / oldZoom;
+    var centerY = (viewport.scrollTop + viewport.clientHeight / 2 - stage.offsetTop) / oldZoom;
+    skillTreeZoom = Math.max(0.5, Math.min(1.5, zoom));
+    stage.style.width = SKILL_GRAPH_WIDTH * skillTreeZoom + "px";
+    stage.style.height = SKILL_GRAPH_HEIGHT * skillTreeZoom + "px";
+    canvas.style.transform = "scale(" + skillTreeZoom + ")";
+    var label = document.getElementById("skill-tree-zoom-label");
+    if (label) label.textContent = Math.round(skillTreeZoom * 100) + "%";
+    document.getElementById("skill-tree-zoom-out").disabled = skillTreeZoom <= 0.5;
+    document.getElementById("skill-tree-zoom-in").disabled = skillTreeZoom >= 1.5;
+    if (preserveCenter) {
+        viewport.scrollLeft = centerX * skillTreeZoom + stage.offsetLeft - viewport.clientWidth / 2;
+        viewport.scrollTop = centerY * skillTreeZoom + stage.offsetTop - viewport.clientHeight / 2;
     }
+}
 
-    var focusSkillId = getPreferredSkillFocusId();
-    var focusNode = viewport.querySelector('[data-skill-id="' + focusSkillId + '"]');
-    if (!focusNode) {
-        return;
-    }
+function fitSkillTree() {
+    if (!isSkillTreePanelOpen() || skillTreeView !== "graph") return;
+    var viewport = document.getElementById("skill-tree-viewport");
+    var zoom = Math.min(1, (viewport.clientWidth - 20) / SKILL_GRAPH_WIDTH, (viewport.clientHeight - 20) / SKILL_GRAPH_HEIGHT);
+    setSkillTreeZoom(zoom, false);
+    viewport.scrollLeft = 0;
+    viewport.scrollTop = 0;
+}
 
-    var targetLeft = focusNode.offsetLeft - ((viewport.clientWidth - focusNode.offsetWidth) / 2);
-    var targetTop = focusNode.offsetTop - ((viewport.clientHeight - focusNode.offsetHeight) / 2);
-    var maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
-    var maxTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
-    targetLeft = Math.max(0, Math.min(maxLeft, targetLeft));
-    targetTop = Math.max(0, Math.min(maxTop, targetTop));
+function getPreferredSkillFocusId() {
+    return selectedSkillId || skillTreeBranchId;
+}
 
-    if (forceCenter) {
-        viewport.scrollLeft = targetLeft;
-        viewport.scrollTop = targetTop;
-        return;
-    }
+function centerSkillTreeOnActiveNode() {
+    if (skillTreeView !== "graph") return;
+    var viewport = document.getElementById("skill-tree-viewport");
+    var stage = document.getElementById("skill-tree-stage");
+    var position = SKILL_GRAPH_LAYOUT[getPreferredSkillFocusId()];
+    if (!position) return;
+    viewport.scrollLeft = stage.offsetLeft + (position.x + SKILL_GRAPH_NODE_WIDTH / 2) * skillTreeZoom - viewport.clientWidth / 2;
+    viewport.scrollTop = stage.offsetTop + (position.y + SKILL_GRAPH_NODE_HEIGHT / 2) * skillTreeZoom - viewport.clientHeight / 2;
+}
 
-    var nodeLeft = focusNode.offsetLeft;
-    var nodeTop = focusNode.offsetTop;
-    var nodeRight = nodeLeft + focusNode.offsetWidth;
-    var nodeBottom = nodeTop + focusNode.offsetHeight;
-    var visibleLeft = viewport.scrollLeft;
-    var visibleTop = viewport.scrollTop;
-    var visibleRight = visibleLeft + viewport.clientWidth;
-    var visibleBottom = visibleTop + viewport.clientHeight;
-    var padding = 80;
+function focusSelectedSkill() {
+    var layer = document.getElementById(skillTreeView === "list" ? "skill-tree-list" : "skill-tree-node-layer");
+    var node = layer.querySelector('[data-skill-id="' + getPreferredSkillFocusId() + '"]');
+    if (node) node.focus({ preventScroll: true });
+}
 
-    var isOutOfView = nodeLeft < visibleLeft + padding ||
-        nodeRight > visibleRight - padding ||
-        nodeTop < visibleTop + padding ||
-        nodeBottom > visibleBottom - padding;
-
-    if (isOutOfView) {
-        viewport.scrollTo({
-            left: targetLeft,
-            top: targetTop,
-            behavior: "smooth"
-        });
-    }
+function selectSkill(skillId) {
+    if (!getSkillById(skillId)) return;
+    selectedSkillId = skillId;
+    document.querySelectorAll("#skill-tree-node-layer [data-skill-id], #skill-tree-list [data-skill-id]").forEach(function (node) {
+        var selected = node.dataset.skillId === selectedSkillId;
+        node.classList.toggle("selected", selected);
+        node.setAttribute("aria-pressed", String(selected));
+    });
+    renderSkillDetailPanel();
 }
 
 function renderSkills() {
+    if (!isSkillTreePanelOpen()) return;
     var viewport = document.getElementById("skill-tree-viewport");
     var canvas = document.getElementById("skill-tree-canvas");
-    var connectionLayer = document.getElementById("skill-tree-connections");
-    var nodeLayer = document.getElementById("skill-tree-node-layer");
-    if (!viewport || !canvas || !connectionLayer || !nodeLayer) {
-        return;
-    }
-
-    var previousScrollLeft = viewport.scrollLeft;
-    var previousScrollTop = viewport.scrollTop;
-
+    var connections = document.getElementById("skill-tree-connections");
+    var nodes = document.getElementById("skill-tree-node-layer");
+    var list = document.getElementById("skill-tree-list");
+    if (!viewport || !canvas || !connections || !nodes || !list) return;
+    var focus = document.activeElement;
+    var restoreFocus = focus && (focus.matches("[data-skill-id]") || focus.id === "skill-detail-buy-button");
+    var left = viewport.scrollLeft, top = viewport.scrollTop, listTop = list.scrollTop;
     SKILL_GRAPH_LAYOUT = buildSkillGraphLayout();
-
-    var visibleSkills = getVisibleSkills();
-    var visibleSkillMap = {};
-    visibleSkills.forEach(function (skill) {
-        visibleSkillMap[skill.id] = true;
-    });
-
-    if (selectedSkillId && !visibleSkillMap[selectedSkillId]) {
-        selectedSkillId = null;
-    }
-
-    nodeLayer.innerHTML = "";
-    connectionLayer.innerHTML = "";
+    if (getSkillRootId(selectedSkillId) !== skillTreeBranchId) selectedSkillId = skillTreeBranchId;
+    nodes.replaceChildren();
+    list.replaceChildren();
+    connections.replaceChildren();
     canvas.style.width = SKILL_GRAPH_WIDTH + "px";
     canvas.style.height = SKILL_GRAPH_HEIGHT + "px";
-
-    connectionLayer.setAttribute("width", String(SKILL_GRAPH_WIDTH));
-    connectionLayer.setAttribute("height", String(SKILL_GRAPH_HEIGHT));
-    connectionLayer.setAttribute("viewBox", "0 0 " + SKILL_GRAPH_WIDTH + " " + SKILL_GRAPH_HEIGHT);
-    connectionLayer.setAttribute("preserveAspectRatio", "none");
-
-    var renderedNodeElements = {};
-
-    visibleSkills.forEach(function (skill) {
-        var renderedNode = renderSingleSkillNode(skill);
-        nodeLayer.appendChild(renderedNode);
-        renderedNodeElements[skill.id] = renderedNode;
+    connections.setAttribute("width", String(SKILL_GRAPH_WIDTH));
+    connections.setAttribute("height", String(SKILL_GRAPH_HEIGHT));
+    connections.setAttribute("viewBox", "0 0 " + SKILL_GRAPH_WIDTH + " " + SKILL_GRAPH_HEIGHT);
+    getVisibleSkills().forEach(function (skill) {
+        nodes.appendChild(renderSingleSkillNode(skill, false));
+        list.appendChild(renderSingleSkillNode(skill, true));
+        if (skill.parentSkill) renderConnectorLine(connections, skill.parentSkill, skill.id);
     });
-
-    visibleSkills.forEach(function (skill) {
-        if (skill.parentSkill && visibleSkillMap[skill.parentSkill]) {
-            renderConnectorLine(connectionLayer, skill.parentSkill, skill.id, renderedNodeElements[skill.parentSkill], renderedNodeElements[skill.id]);
-        }
+    document.querySelectorAll("[data-skill-branch]").forEach(function (button) {
+        button.setAttribute("aria-pressed", String(button.dataset.skillBranch === skillTreeBranchId));
     });
-
-    viewport.scrollLeft = previousScrollLeft;
-    viewport.scrollTop = previousScrollTop;
-
+    setSkillTreeZoom(skillTreeZoom, false);
     renderSkillDetailPanel();
-    centerSkillTreeOnActiveNode(false);
+    viewport.scrollLeft = left;
+    viewport.scrollTop = top;
+    list.scrollTop = listTop;
+    if (restoreFocus) focusSelectedSkill();
 }
 
-function renderSingleSkillNode(skill) {
-        var skillNode = document.createElement("button");
-        skillNode.type = "button";
-        skillNode.className = "skill-node";
-        var status = getSkillStatusInfo(skill);
-        var nodePosition = SKILL_GRAPH_LAYOUT[skill.id] || { x: 0, y: 0 };
-
-        skillNode.style.left = nodePosition.x + "px";
-        skillNode.style.top = nodePosition.y + "px";
-        skillNode.classList.add(status.stateClass);
-        if (selectedSkillId === skill.id) {
-            skillNode.classList.add("selected");
-        }
-
-        skillNode.textContent = skill.name;
-        skillNode.setAttribute("aria-label", skill.name + " - " + status.label);
-        skillNode.dataset.skillId = skill.id;
-        skillNode.dataset.tooltip = skill.name + "\n" + skill.description + "\nStatus: " + status.label;
-
-        skillNode.addEventListener("mouseenter", function (event) {
-            showSkillTooltip(event.currentTarget);
-        });
-        skillNode.addEventListener("mousemove", function (event) {
-            updateSkillTooltipPosition(event.clientX, event.clientY);
-        });
-        skillNode.addEventListener("mouseleave", hideSkillTooltip);
-        skillNode.addEventListener("focus", function (event) {
-            showSkillTooltip(event.currentTarget);
-        });
-        skillNode.addEventListener("blur", hideSkillTooltip);
-        skillNode.addEventListener("click", function () {
-            selectedSkillId = skill.id;
-            renderSkills();
-        });
-
-        return skillNode;
+function renderSingleSkillNode(skill, asList) {
+    var node = document.createElement("button");
+    var status = getSkillStatusInfo(skill);
+    node.type = "button";
+    node.className = (asList ? "skill-list-node" : "skill-node") + " " + status.stateClass;
+    node.dataset.skillId = skill.id;
+    node.setAttribute("aria-pressed", String(selectedSkillId === skill.id));
+    node.classList.toggle("selected", selectedSkillId === skill.id);
+    node.setAttribute("aria-label", skill.name + ", " + status.label + ", " + skill.cost + " skill point" + (skill.cost === 1 ? "" : "s"));
+    if (!asList) {
+        node.style.left = SKILL_GRAPH_LAYOUT[skill.id].x + "px";
+        node.style.top = SKILL_GRAPH_LAYOUT[skill.id].y + "px";
+    }
+    var name = document.createElement("span");
+    name.className = "skill-node-name";
+    name.textContent = skill.name;
+    var state = document.createElement("span");
+    state.className = "skill-node-state";
+    state.textContent = status.label + " · " + skill.cost + " SP";
+    node.append(name, state);
+    if (asList) {
+        var depth = skill.parentSkill ? (getSkillById(skill.parentSkill).parentSkill ? 2 : 1) : 0;
+        node.classList.add("level-" + depth);
+        var description = document.createElement("span");
+        description.className = "skill-list-description";
+        description.textContent = skill.description;
+        var parent = document.createElement("span");
+        parent.className = "skill-list-parent";
+        parent.textContent = skill.parentSkill ? "Requires " + getSkillById(skill.parentSkill).name : "Starting skill";
+        node.append(description, parent);
+    }
+    node.addEventListener("focus", function () { selectSkill(skill.id); });
+    node.addEventListener("click", function () {
+        if (!skillTreeDragging) selectSkill(skill.id);
+    });
+    return node;
 }
 
 function renderSkillDetailPanel() {
-    var detailPanel = document.getElementById("skill-detail-panel");
-    if (!detailPanel) {
-        return;
-    }
-
-    if (!selectedSkillId) {
-        detailPanel.innerHTML = '<p class="skill-detail-empty">Click a skill node to view details.</p>';
-        return;
-    }
-
+    var detail = document.getElementById("skill-detail-panel");
     var skill = getSkillById(selectedSkillId);
-    if (!skill) {
-        detailPanel.innerHTML = '<p class="skill-detail-empty">Click a skill node to view details.</p>';
-        return;
-    }
-
+    if (!detail || !skill) return;
+    var selectionChanged = detail.dataset.skillId !== skill.id;
+    detail.dataset.skillId = skill.id;
     var status = getSkillStatusInfo(skill);
-    var html = "<h4>" + skill.name + "</h4>" +
-        "<p>" + skill.description + "</p>" +
-        "<p><strong>Cost:</strong> " + skill.cost + " skill point(s)</p>" +
-        "<p><strong>Status:</strong> " + status.label + "</p>";
-
-    if (status.canBuy) {
-        html += '<button id="skill-detail-buy-button" type="button">Buy Skill</button>';
-    } else {
-        html += "<p class=\"skill-detail-message\">" + status.message + "</p>";
+    var html = '<p class="skill-detail-eyebrow">' + getSkillById(skillTreeBranchId).name + ' path</p>' +
+        "<h4>" + skill.name + "</h4><p>" + skill.description + "</p>" +
+        '<p class="skill-detail-cost"><strong>' + skill.cost + " skill point" + (skill.cost === 1 ? "" : "s") + "</strong> · " + status.label + "</p>";
+    if (skill.parentSkill) html += "<p>Requires <strong>" + getSkillById(skill.parentSkill).name + "</strong>.</p>";
+    if (skill.branchGroup) {
+        var alternatives = SKILLS.filter(function (candidate) { return candidate.branchGroup === skill.branchGroup && candidate.id !== skill.id; });
+        html += '<p class="skill-choice-note">Choose one: ' + [skill.name].concat(alternatives.map(function (s) { return s.name; })).join(" or ") + ". This choice closes the other path.</p>";
     }
+    if (status.canBuy) html += '<button id="skill-detail-buy-button" type="button">Buy ' + skill.name + " · " + skill.cost + " SP</button>";
+    else html += '<p class="skill-detail-message">' + status.message + "</p>";
+    if (skill.parentSkill && !isSkillOwned(skill.parentSkill)) html += '<button id="skill-detail-parent-button" type="button">View ' + getSkillById(skill.parentSkill).name + "</button>";
+    detail.innerHTML = html;
+    if (selectionChanged) detail.scrollTop = 0;
+    var buy = document.getElementById("skill-detail-buy-button");
+    if (buy) buy.addEventListener("click", function () { buySkill(skill.id); });
+    var parent = document.getElementById("skill-detail-parent-button");
+    if (parent) parent.addEventListener("click", function () {
+        selectSkill(skill.parentSkill);
+        focusSelectedSkill();
+        centerSkillTreeOnActiveNode();
+    });
+}
 
-    detailPanel.innerHTML = html;
+function renderConnectorLine(svg, parentId, childId) {
+    var parent = SKILL_GRAPH_LAYOUT[parentId], child = SKILL_GRAPH_LAYOUT[childId];
+    var line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    var x1 = parent.x + SKILL_GRAPH_NODE_WIDTH / 2, y1 = parent.y + SKILL_GRAPH_NODE_HEIGHT;
+    var x2 = child.x + SKILL_GRAPH_NODE_WIDTH / 2, y2 = child.y;
+    var middle = (y1 + y2) / 2;
+    line.setAttribute("d", "M " + x1 + " " + y1 + " C " + x1 + " " + middle + ", " + x2 + " " + middle + ", " + x2 + " " + y2);
+    line.setAttribute("fill", "none");
+    line.setAttribute("data-parent", parentId);
+    line.setAttribute("data-child", childId);
+    if (isSkillOwned(parentId) && isSkillOwned(childId)) line.classList.add("path-active");
+    else if (getSkillStatusInfo(getSkillById(childId)).stateClass === "branch-locked") line.classList.add("path-disabled");
+    svg.appendChild(line);
+}
 
-    var buyButton = document.getElementById("skill-detail-buy-button");
-    if (buyButton) {
-        buyButton.addEventListener("click", function () {
-            buySkill(skill.id);
+function setupSkillTreeKeyboardNavigation() {
+    var panel = document.getElementById("skill-tree-panel");
+    var viewport = document.getElementById("skill-tree-viewport");
+    document.addEventListener("keydown", function (event) {
+        if (!panel.open || event.key !== "Tab") return;
+        var focusable = Array.from(panel.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter(function (element) {
+            return element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden";
         });
+        if (!focusable.length) return;
+        var index = focusable.indexOf(document.activeElement);
+        if (index === -1 || (event.shiftKey && index === 0) || (!event.shiftKey && index === focusable.length - 1)) {
+            event.preventDefault();
+            focusable[event.shiftKey ? focusable.length - 1 : 0].focus();
+        }
+    });
+    panel.addEventListener("close", function () {
+        document.body.style.overflow = skillTreePreviousOverflow;
+        var toggle = document.getElementById("skill-tree-toggle");
+        toggle.setAttribute("aria-expanded", "false");
+        (toggle.hidden ? document.getElementById("roll-button") : toggle).focus({ preventScroll: true });
+    });
+    document.querySelectorAll("[data-skill-branch]").forEach(function (button) {
+        button.addEventListener("click", function () { setSkillTreeBranch(button.dataset.skillBranch); });
+    });
+    document.querySelectorAll("[data-skill-view]").forEach(function (button) {
+        button.addEventListener("click", function () { setSkillTreeView(button.dataset.skillView, true); });
+    });
+    document.getElementById("skill-tree-zoom-out").addEventListener("click", function () { setSkillTreeZoom(skillTreeZoom - 0.15, true); });
+    document.getElementById("skill-tree-zoom-in").addEventListener("click", function () { setSkillTreeZoom(skillTreeZoom + 0.15, true); });
+    document.getElementById("skill-tree-fit").addEventListener("click", fitSkillTree);
+    document.getElementById("skill-tree-center").addEventListener("click", centerSkillTreeOnActiveNode);
+    viewport.addEventListener("keydown", function (event) {
+        if (!isSkillTreePanelOpen()) return;
+        var directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+        var direction = directions[event.key];
+        if (direction) {
+            event.preventDefault();
+            if (event.target.dataset.skillId) {
+                var origin = SKILL_GRAPH_LAYOUT[event.target.dataset.skillId];
+                var candidates = getVisibleSkills().map(function (skill) {
+                    var p = SKILL_GRAPH_LAYOUT[skill.id], dx = p.x - origin.x, dy = p.y - origin.y;
+                    return { id: skill.id, primary: dx * direction[0] + dy * direction[1], secondary: Math.abs(dx * direction[1] + dy * direction[0]) };
+                }).filter(function (item) { return item.primary > 0; }).sort(function (a, b) {
+                    return (a.primary * a.primary + a.secondary * a.secondary * 2) -
+                        (b.primary * b.primary + b.secondary * b.secondary * 2);
+                });
+                if (candidates.length) {
+                    selectSkill(candidates[0].id);
+                    focusSelectedSkill();
+                    centerSkillTreeOnActiveNode();
+                }
+            } else scrollSkillTreeBy(direction[0] * 140, direction[1] * 140);
+        } else if (event.key === "+" || event.key === "=" || event.key === "-") {
+            event.preventDefault();
+            setSkillTreeZoom(skillTreeZoom + (event.key === "-" ? -0.15 : 0.15), true);
+        } else if (event.key === "Home") {
+            event.preventDefault();
+            fitSkillTree();
+        }
+    });
+    var drag = null;
+    viewport.addEventListener("pointerdown", function (event) {
+        if (event.pointerType !== "mouse" || event.button !== 0) return;
+        skillTreeDragging = false;
+        drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop };
+    });
+    viewport.addEventListener("pointermove", function (event) {
+        if (!drag || drag.id !== event.pointerId) return;
+        var dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+        if (Math.abs(dx) + Math.abs(dy) > 6) {
+            skillTreeDragging = true;
+            viewport.setPointerCapture(event.pointerId);
+            viewport.classList.add("dragging");
+            viewport.scrollLeft = drag.left - dx;
+            viewport.scrollTop = drag.top - dy;
+        }
+    });
+    function stopDrag(event) {
+        if (!drag || event.pointerId !== drag.id) return;
+        if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
+        drag = null;
+        viewport.classList.remove("dragging");
+        // The click following pointerup must not select a node after panning.
+        window.setTimeout(function () { skillTreeDragging = false; }, 0);
     }
-}
-
-function showSkillTooltip(skillNode) {
-    var tooltip = document.getElementById("skill-node-tooltip");
-    if (!tooltip || !skillNode) {
-        return;
-    }
-
-    tooltip.textContent = skillNode.dataset.tooltip || "";
-    tooltip.setAttribute("aria-hidden", "false");
-    tooltip.classList.add("visible");
-
-    var rect = skillNode.getBoundingClientRect();
-    updateSkillTooltipPosition(rect.right, rect.top);
-}
-
-function updateSkillTooltipPosition(clientX, clientY) {
-    var tooltip = document.getElementById("skill-node-tooltip");
-    if (!tooltip || !tooltip.classList.contains("visible")) {
-        return;
-    }
-
-    var offset = 14;
-    tooltip.style.left = clientX + offset + "px";
-    tooltip.style.top = clientY + offset + "px";
-}
-
-function hideSkillTooltip() {
-    var tooltip = document.getElementById("skill-node-tooltip");
-    if (!tooltip) {
-        return;
-    }
-
-    tooltip.classList.remove("visible");
-    tooltip.setAttribute("aria-hidden", "true");
-}
-
-function renderConnectorLine(svgElement, parentSkillId, childSkillId, parentNode, childNode) {
-    if (!parentNode || !childNode) {
-        return;
-    }
-
-    var parentOwned = isSkillOwned(parentSkillId);
-    var childOwned = isSkillOwned(childSkillId);
-    var childUnavailable = isSkillLockedByBranchChoice(childSkillId);
-    var line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-
-    line.setAttribute("x1", String(parentNode.offsetLeft + (parentNode.offsetWidth / 2)));
-    line.setAttribute("y1", String(parentNode.offsetTop + (parentNode.offsetHeight / 2)));
-    line.setAttribute("x2", String(childNode.offsetLeft + (childNode.offsetWidth / 2)));
-    line.setAttribute("y2", String(childNode.offsetTop + (childNode.offsetHeight / 2)));
-
-    if (parentOwned && childOwned) {
-        line.classList.add("path-active");
-    } else if (childUnavailable) {
-        line.classList.add("path-disabled");
-    }
-
-    svgElement.appendChild(line);
+    viewport.addEventListener("pointerup", stopDrag);
+    viewport.addEventListener("pointercancel", stopDrag);
+    viewport.addEventListener("lostpointercapture", stopDrag);
+    viewport.addEventListener("dragstart", function (event) { event.preventDefault(); });
+    window.addEventListener("resize", function () {
+        if (!skillTreeManualView) setSkillTreeView(window.matchMedia("(max-width: 600px)").matches ? "list" : "graph", false);
+    });
+    setSkillTreeView(skillTreeView, false);
 }
 
 function updateSkillTreeUI() {
     normalizeProgression();
-
-    var skillTreeToggle = document.getElementById("skill-tree-toggle");
-    var skillTreePanel = document.getElementById("skill-tree-panel");
-    var totalRollsText = document.getElementById("skill-tree-total-rolls");
-    var skillPointsText = document.getElementById("skill-tree-skill-points");
-    var lifetimeScoreText = document.getElementById("skill-tree-lifetime-score");
-    var ownedSkillsText = document.getElementById("skill-tree-owned-skills");
-
-    var shouldShowSkillTree = progression.totalRolls >= SKILL_TREE_UNLOCK_ROLLS;
-    skillTreeToggle.style.display = shouldShowSkillTree ? "block" : "none";
-    skillTreePanel.style.display = shouldShowSkillTree ? "block" : "none";
-
-    if (!shouldShowSkillTree) {
-        skillTreePanel.classList.remove("open");
-    }
-
-    totalRollsText.innerHTML = "Total rolls (all time): " + progression.totalRolls;
-    skillPointsText.innerHTML = "Available Skill Points: " + progression.skillPoints + " (Spent: " + progression.spentSkillPoints + ")";
-    lifetimeScoreText.innerHTML = "Lifetime score for skill point progression: " + progression.lifetimeScoreForSkillPoints;
-    ownedSkillsText.innerHTML = "Owned skills: " + (progression.ownedSkills.length ? progression.ownedSkills.map(function (skillId) { return getSkillById(skillId).name; }).join(", ") : "None");
-
+    var toggle = document.getElementById("skill-tree-toggle");
+    var panel = document.getElementById("skill-tree-panel");
+    var unlocked = progression.totalRolls >= SKILL_TREE_UNLOCK_ROLLS;
+    toggle.hidden = !unlocked;
+    toggle.style.removeProperty("display");
+    if (!unlocked && panel.open) panel.close();
+    document.getElementById("skill-tree-total-rolls").textContent = progression.totalRolls + " lifetime rolls";
+    document.getElementById("skill-tree-skill-points").textContent = progression.skillPoints + " skill point" + (progression.skillPoints === 1 ? "" : "s") + " available";
+    document.getElementById("skill-tree-lifetime-score").textContent = progression.lifetimeScoreForSkillPoints + " lifetime score";
+    document.getElementById("skill-tree-owned-skills").textContent = progression.ownedSkills.length + " skills owned · " + progression.spentSkillPoints + " points spent";
     renderSkills();
-
     updateSkillStatusMessage();
 }
+
 
 function updateSkillStatusMessage(lastEffectMessage) {
     var activeSkillElement = document.getElementById("active-skill");

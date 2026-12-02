@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Dice Game | Tristan Merson</title>
-    <link rel="stylesheet" href="dicestyle.css">
+    <link rel="stylesheet" href="dicestyle.css?v=20261202-1">
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="/site-ui.css">
 <script src="/site-ui.js" defer></script>
@@ -29,50 +29,63 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_4jG2VqKcKpGuGRqAYzNYjg_V5V-qN_W
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 </script>
 
-    <script src="dicegame.js"></script>
+    <script src="dicegame.js?v=20261202-1"></script>
     <script src="submitscore.js"></script>
 
-<button id="skill-tree-toggle" onclick="toggleSkillTree()" style="display: none;">Skill Tree</button>
-<div id="skill-tree-panel" style="display: none;">
+<button id="skill-tree-toggle" type="button" onclick="toggleSkillTree()" aria-haspopup="dialog" aria-controls="skill-tree-panel" aria-expanded="false" hidden>Skill Tree</button>
+<dialog id="skill-tree-panel" aria-labelledby="skill-tree-title" aria-describedby="skill-tree-intro">
     <div id="skill-tree-header-row">
-        <h3>Skill Tree</h3>
-
-        <div id="skill-tree-header-actions">
-            <button type="button" class="skill-nav-button" onclick="scrollSkillTreeBy(0, -220)">↑</button>
-            <button type="button" class="skill-nav-button" onclick="scrollSkillTreeBy(-260, 0)">←</button>
-            <button type="button" class="skill-nav-button" onclick="scrollSkillTreeBy(260, 0)">→</button>
-            <button type="button" class="skill-nav-button" onclick="scrollSkillTreeBy(0, 220)">↓</button>
-            <button id="skill-tree-reset-button" type="button" onclick="resetPlayerProgress()">
-                Reset Progress
-            </button>
-            <button id="skill-tree-close" type="button" onclick="toggleSkillTree()">Close</button>
+        <div>
+            <p class="skill-tree-eyebrow">Build your advantage</p>
+            <h3 id="skill-tree-title">Skill tree</h3>
         </div>
+        <button id="skill-tree-close" type="button" onclick="toggleSkillTree()" autofocus>Close</button>
     </div>
-
+    <p id="skill-tree-intro">Explore all three branches. Buy a parent to unlock its upgrades; choosing an upgrade closes its alternative path.</p>
     <div id="skill-tree-panel-body">
         <div id="skill-tree-meta">
-            <p id="skill-tree-total-rolls"></p>
             <p id="skill-tree-skill-points"></p>
+            <p id="skill-tree-total-rolls"></p>
             <p id="skill-tree-lifetime-score"></p>
             <p id="skill-tree-owned-skills"></p>
         </div>
-
-        <div id="skills-container">
-            <div id="skill-tree-viewport" aria-label="Skill tree graph" tabindex="0">
-                <div id="skill-tree-canvas">
-                    <svg id="skill-tree-connections" xmlns="http://www.w3.org/2000/svg"></svg>
-                    <div id="skill-tree-node-layer"></div>
-                </div>
+        <div class="skill-tree-navigation">
+            <div class="skill-tree-branches" role="group" aria-label="Skill branch">
+                <button type="button" data-skill-branch="luckyEdge" aria-pressed="true">Lucky Edge<span>Better rolls</span></button>
+                <button type="button" data-skill-branch="momentum" aria-pressed="false">Momentum<span>More score</span></button>
+                <button type="button" data-skill-branch="secondChance" aria-pressed="false">Second Chance<span>Rerolls</span></button>
             </div>
-
-            <div id="skill-detail-panel" aria-live="polite">
-                <p class="skill-detail-empty">Click a skill node to view details.</p>
+            <div class="skill-tree-view-switch" role="group" aria-label="Skill tree view">
+                <button type="button" data-skill-view="graph" aria-pressed="true">Tree</button>
+                <button type="button" data-skill-view="list" aria-pressed="false">List</button>
             </div>
         </div>
+        <div id="skill-tree-graph-controls" role="group" aria-label="Tree navigation">
+            <button id="skill-tree-zoom-out" type="button" aria-label="Zoom out">−</button>
+            <output id="skill-tree-zoom-label" aria-label="Tree zoom">100%</output>
+            <button id="skill-tree-zoom-in" type="button" aria-label="Zoom in">+</button>
+            <button id="skill-tree-fit" type="button">Fit tree</button>
+            <button id="skill-tree-center" type="button">Find selected</button>
+            <span class="skill-tree-pan-help" id="skill-tree-pan-help">Drag the background to pan · Use arrow keys to explore</span>
+        </div>
+        <div id="skills-container">
+            <div id="skill-tree-viewport" aria-label="Skill tree graph" aria-describedby="skill-tree-pan-help" tabindex="0">
+                <div id="skill-tree-stage">
+                    <div id="skill-tree-canvas">
+                        <svg id="skill-tree-connections" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+                        <div id="skill-tree-node-layer"></div>
+                    </div>
+                </div>
+            </div>
+            <div id="skill-tree-list" aria-label="Skills in this branch" hidden></div>
+            <section id="skill-detail-panel" aria-label="Selected skill" aria-live="polite"></section>
+        </div>
     </div>
-
-    <div id="skill-node-tooltip" role="tooltip" aria-hidden="true"></div>
-</div>
+    <div class="skill-tree-footer">
+        <p>Progress saves in this browser.</p>
+        <button id="skill-tree-reset-button" type="button" onclick="resetPlayerProgress()">Reset progress</button>
+    </div>
+</dialog>
 
     <!-- display buttons that the player can click to roll the dice and set the mode -->
     <div class="top-controls">
