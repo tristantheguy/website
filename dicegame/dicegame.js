@@ -7,6 +7,44 @@ var score = 0;
 var rolls = 0;
 var session = 0;
 var high = 0;
+var lastRolledDie = null;
+
+// Static vector silhouettes. The number is the actual face, before skill bonuses.
+var DIE_SHAPES = {
+    4: { outline: "M80 12 150 144H10Z", facets: "M80 12V62M10 144 46 116M150 144 114 116", numberY: 100 },
+    6: { outline: "M30 18H130L144 32V128L130 142H30L16 128V32Z", facets: "M30 18 38 32H122L130 18M144 32 128 40V120L144 128M130 142 122 128H38L30 142M16 128 32 120V40L16 32", numberY: 80 },
+    8: { outline: "M80 8 148 80 80 152 12 80Z", facets: "M80 8 48 54M148 80 118 106M80 152 48 106M12 80 42 62", numberY: 80 },
+    10: { outline: "M80 7 141 47 151 97 80 153 9 97 19 47Z", facets: "M80 7 52 49 19 47M80 7 108 49 141 47M151 97 118 106 80 153 42 106 9 97", numberY: 83 },
+    12: { outline: "M57 8H103L140 35 154 80 140 125 103 152H57L20 125 6 80 20 35Z", facets: "M80 30 128 65 110 121H50L32 65ZM57 8 80 30 103 8M140 35 128 65 154 80M140 125 110 121 103 152M57 152 50 121 20 125M6 80 32 65 20 35", numberY: 82 },
+    20: { outline: "M80 7 140 42 149 113 80 153 11 113 20 42Z", facets: "M80 30 128 116H32ZM80 7V30M140 42 111 57 149 113 128 116 80 153 32 116 11 113 49 57 20 42M20 42 80 30 140 42", numberY: 85 }
+};
+
+function renderDieVisual() {
+    var display = document.getElementById("die-display");
+    if (!display) return;
+    var nextDie = dice[currentDie] || dice[0];
+    var sides = lastRolledDie ? lastRolledDie.sides : nextDie;
+    var shape = DIE_SHAPES[sides];
+    display.dataset.sides = String(sides);
+    document.getElementById("die-outline").setAttribute("d", shape.outline);
+    document.getElementById("die-facets").setAttribute("d", shape.facets);
+    var number = document.getElementById("die-face-number");
+    number.textContent = lastRolledDie ? String(lastRolledDie.face) : "—";
+    number.setAttribute("y", String(shape.numberY));
+    document.getElementById("die-state-label").textContent = lastRolledDie ? "Last roll" : "Ready to roll";
+    document.getElementById("die-type-label").textContent = "D" + sides;
+    var note = "Your result will appear here.";
+    if (lastRolledDie) {
+        var bonus = lastRolledDie.total - lastRolledDie.face;
+        note = "Result: " + lastRolledDie.total;
+        if (bonus > 0) note += " (" + lastRolledDie.face + " + " + bonus + " skill bonus)";
+        if (lastRolledDie.rerolled) note += " · After reroll";
+    }
+    document.getElementById("die-roll-note").textContent = note;
+    document.getElementById("die-image-title").textContent = sides + "-sided die, " + (lastRolledDie ? "face " + lastRolledDie.face + ", final result " + lastRolledDie.total : "ready to roll");
+    document.getElementById("die-next-roll").textContent = "Next roll: d" + nextDie + " · Need " + nextDie + " or higher";
+    document.getElementById("roll-button").textContent = "Roll d" + nextDie;
+}
 
 var SKILL_TREE_UNLOCK_ROLLS = 25;
 var EASY_MODE_SKILL_POINT_SCORE_RATE = 250;
@@ -258,6 +296,7 @@ function setStatusMessage(message, tone) {
 }
 
 function updateGameDisplay(rollMessage) {
+    renderDieVisual();
     document.getElementById("mode").innerHTML = "Current mode: " + getModeLabel();
     document.getElementById("roll").innerHTML = rollMessage || "Required roll: " + dice[currentDie];
     document.getElementById("score").innerHTML = "Score: " + score;
@@ -760,6 +799,7 @@ function updateSkillStatusMessage(lastEffectMessage) {
 }
 
 function showFloatingText(message, anchorElement, type) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     if (!message || !anchorElement) {
         return;
     }
@@ -825,6 +865,7 @@ function getRerollForFailedCheck(requiredRoll) {
 }
 
 function resetCurrentRunState(keepMode) {
+    lastRolledDie = null;
     currentDie = 0;
     wins = 0;
     losses = 0;
@@ -886,6 +927,8 @@ function rollDice() {
     var requiredRoll = dice[currentDie];
     var initialRoll = getBaseRoll(requiredRoll);
     var finalRoll = initialRoll;
+    var dieFaceRoll = initialRoll;
+    var dieWasRerolled = false;
     var skillActivationMessages = [];
     normalizeProgression();
     var hasLuckyEdge = isSkillOwned("luckyEdge");
@@ -918,18 +961,22 @@ function rollDice() {
             skillActivationMessages.push("Second Chance!");
             showFloatingText("Second Chance!", document.getElementById("roll-button"), "skill");
             finalRoll = getRerollForFailedCheck(requiredRoll);
+            dieFaceRoll = finalRoll;
+            dieWasRerolled = true;
             failedRoll = finalRoll < requiredRoll;
 
             if (failedRoll && isSkillOwned("echoChance") && shouldActivateSkill(0.01, true)) {
                 skillActivationMessages.push("Echo Chance!");
                 showFloatingText("Echo Chance!", document.getElementById("roll-button"), "skill");
                 finalRoll = getRerollForFailedCheck(requiredRoll);
+                dieFaceRoll = finalRoll;
                 failedRoll = finalRoll < requiredRoll;
 
                 if (failedRoll && isSkillOwned("tripleEcho") && shouldActivateSkill(0.05, false)) {
                     skillActivationMessages.push("Triple Echo!");
                     showFloatingText("Triple Echo!", document.getElementById("roll-button"), "skill");
                     finalRoll = getRandomRollForDie(requiredRoll);
+                    dieFaceRoll = finalRoll;
                     failedRoll = finalRoll < requiredRoll;
                 }
             }
@@ -942,6 +989,7 @@ function rollDice() {
         showFloatingText("Burst Momentum +3", document.getElementById("roll-button"), "skill");
     }
 
+    lastRolledDie = { sides: requiredRoll, face: dieFaceRoll, total: finalRoll, rerolled: dieWasRerolled };
     rolls += 1;
     session += 1;
     progression.totalRolls += 1;
@@ -1055,6 +1103,7 @@ function rollDice() {
 }
 
 function setEasyMode() {
+    lastRolledDie = null;
     mode = "easy";
     setRunCompleteMessage("Easy mode: safer, slower progression (1 skill point per 250 score earned). Skill points are awarded during the run.");
     currentDie = 0;
@@ -1070,6 +1119,7 @@ function setEasyMode() {
 }
 
 function setNormalMode() {
+    lastRolledDie = null;
     mode = "normal";
     setRunCompleteMessage("Normal mode: riskier, faster progression (1 skill point per 100 score earned). Skill points are awarded during the run.");
     currentDie = 0;
