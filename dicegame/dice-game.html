@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Dice Game | Tristan Merson</title>
-    <link rel="stylesheet" href="dicestyle.css?v=20261202-2">
+    <link rel="stylesheet" href="dicestyle.css?v=20261202-3">
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="/site-ui.css">
 <script src="/site-ui.js" defer></script>
@@ -29,7 +29,7 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_4jG2VqKcKpGuGRqAYzNYjg_V5V-qN_W
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 </script>
 
-    <script src="dicegame.js?v=20261202-2"></script>
+    <script src="dicegame.js?v=20261202-3"></script>
     <script src="submitscore.js"></script>
 
 <button id="skill-tree-toggle" type="button" onclick="toggleSkillTree()" aria-haspopup="dialog" aria-controls="skill-tree-panel" aria-expanded="false" hidden>Skill Tree</button>
@@ -94,7 +94,6 @@ const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_
         <button onclick="setNormalMode()">Normal</button>
         <button id="info-toggle" onclick="toggleInfoPanel()" aria-expanded="false">Info / Rules</button>
     </div>
-    <p class="skill-planner-link"><a href="skill-tree-print.html" target="_blank" rel="noopener">Skill tree planner <span class="dice-new-tab">(new tab)</span></a> · <a href="skill-tree-planner.pdf" download>Download printable PDF</a></p>
 
     <div id="info-panel" style="display: none;">
         <h3>How to Play</h3>
@@ -109,8 +108,25 @@ const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_
     </div>
 
     <!-- display the player's roll, score and the required number for the current die -->
-    <p id="mode"></p>
-    <section id="roll-button-area" class="dice-roll-display" aria-label="Dice roll">
+    <div class="dice-play-area">
+        <div class="dice-game-readout">
+            <p id="mode"></p>
+
+            <p id="roll"></p>
+            <p id="score"></p>
+            <p id="status-message" aria-live="polite">Choose a mode and roll to begin.</p>
+            <p id="total"></p>
+            <p id="session"></p>
+            <p id="wins"></p>
+            <p id="losses"></p>
+            <p id="high"></p>
+            <p id="run-complete-message">Run complete messages will appear here.</p>
+
+            <div id="skill-status-area">
+            <p id="active-skill">Active Skills: None</p>
+            <p id="skill-activation-message">Last Skill Effect: No skill effect this roll.</p>
+            </div>
+        </div>
         <figure id="die-display" data-sides="4">
             <figcaption><span id="die-state-label">Ready to roll</span><strong id="die-type-label">D4</strong></figcaption>
             <svg id="die-illustration" viewBox="0 0 160 160" role="img" aria-labelledby="die-image-title">
@@ -121,26 +137,12 @@ const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_
             </svg>
             <p id="die-roll-note">Your result will appear here.</p>
         </figure>
-        <div class="dice-roll-actions">
-            <p id="die-next-roll">Next roll: d4 · Need 4 or higher</p>
-            <button id="roll-button" type="button" onclick="rollDice()">Roll d4</button>
-            <p class="dice-static-note">The shape shows the die you rolled. Skill bonuses appear below it.</p>
-        </div>
-    </section>
-    <p id="roll"></p>
-    <p id="score"></p>
-    <p id="status-message" aria-live="polite">Choose a mode and roll to begin.</p>
-    <p id="total"></p>
-    <p id="session"></p>
-    <p id="wins"></p>
-    <p id="losses"></p>
-    <p id="high"></p>
-    <p id="run-complete-message">Run complete messages will appear here.</p>
-
-    <div id="skill-status-area">
-        <p id="active-skill">Active Skills: None</p>
-        <p id="skill-activation-message">Last Skill Effect: No skill effect this roll.</p>
     </div>
+
+    <div id="roll-button-area">
+        <button id="roll-button" type="button" onclick="rollDice()">Roll</button>
+    </div>
+    <p class="skill-planner-link"><a href="skill-tree-print.html" target="_blank" rel="noopener">Skill tree planner <span class="dice-new-tab">(new tab)</span></a> · <a href="skill-tree-planner.pdf" download>Download printable PDF</a></p>
 
     <form id="submit-form">
         <h2>Save your score</h2>

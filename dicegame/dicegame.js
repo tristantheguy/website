@@ -42,8 +42,6 @@ function renderDieVisual() {
     }
     document.getElementById("die-roll-note").textContent = note;
     document.getElementById("die-image-title").textContent = sides + "-sided die, " + (lastRolledDie ? "face " + lastRolledDie.face + ", final result " + lastRolledDie.total : "ready to roll");
-    document.getElementById("die-next-roll").textContent = "Next roll: d" + nextDie + " · Need " + nextDie + " or higher";
-    document.getElementById("roll-button").textContent = "Roll d" + nextDie;
 }
 
 var SKILL_TREE_UNLOCK_ROLLS = 25;
