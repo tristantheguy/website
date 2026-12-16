@@ -8,7 +8,6 @@
     ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
     : null;
   const byId = (id) => document.getElementById(id);
-  let currentProduct = null;
 
   function safeText(value, fallback = "") {
     return typeof value === "string" && value.trim() ? value.trim() : fallback;
@@ -229,13 +228,11 @@
     renderGallery(product);
     renderSpecifics(product?.item_specifics);
 
-    currentProduct = product;
-    const addButton = byId("add-to-cart");
-    if (addButton && window.storefrontCart?.addProduct) addButton.disabled = false;
-
     byId("product-status").hidden = true;
-    byId("product-loading").hidden = true;
     byId("product-detail").hidden = false;
+    const skeleton = byId("product-loading");
+    if (window.shopCatalog?.revealResults) window.shopCatalog.revealResults(skeleton);
+    else skeleton.hidden = true;
     byId("main-content").setAttribute("aria-busy", "false");
   }
 
@@ -266,15 +263,6 @@
       showError("Product details could not load. Check your connection and try again.");
     }
   }
-
-  byId("add-to-cart")?.addEventListener("click", () => {
-    if (!currentProduct || !window.storefrontCart?.addProduct) return;
-    const added = window.storefrontCart.addProduct(currentProduct);
-    const feedback = byId("cart-feedback");
-    if (added && feedback) {
-      feedback.textContent = `${safeText(currentProduct.name, "Product")} was added. Checkout and payment remain unavailable.`;
-    }
-  });
 
   load();
 })();

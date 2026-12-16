@@ -170,14 +170,19 @@ h1 {
 }
 
 .tabs {
+  position: relative;
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;
   margin-bottom: 1rem;
 }
 
-.tab-btn {
+.tab-btn,
+.tab-ink > span {
   appearance: none;
+  display: inline-grid;
+  place-items: center;
+  font-family: Arial, sans-serif;
   border: 1px solid #946078;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.75);
@@ -188,10 +193,28 @@ h1 {
   cursor: pointer;
 }
 
-.tab-btn[aria-selected="true"] {
+.tabs:not(.gliding) .tab-btn[aria-selected="true"],
+.tab-ink {
   background: #75415c;
   border-color: #75415c;
   color: #fff;
+}
+
+/* One clipped layer moves the fill and the white lettering together.
+   The actual buttons keep their layout, focus rings and hit areas. */
+.tab-ink {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: inherit;
+  gap: inherit;
+  pointer-events: none;
+}
+
+.tab-ink > span {
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
 }
 
 .tab-btn:hover,
@@ -201,8 +224,8 @@ h1 {
   color: #553848;
 }
 
-.tab-btn[aria-selected="true"]:hover,
-.tab-btn[aria-selected="true"]:focus-visible {
+.tabs:not(.gliding) .tab-btn[aria-selected="true"]:hover,
+.tabs:not(.gliding) .tab-btn[aria-selected="true"]:focus-visible {
   background: #61324b;
   color: #fff;
 }
@@ -381,7 +404,7 @@ h1 {
     flex-wrap: wrap;
   }
 
-  .tab-btn {
+  .tab-btn, .tab-ink > span {
     white-space: nowrap;
   }
 

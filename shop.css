@@ -214,6 +214,28 @@ svg {
   box-shadow: 0 0 0 3px rgba(69, 212, 255, 0.2);
 }
 
+/* Keep the field available on first click and anchor the roll to Search. */
+@media (prefers-reduced-motion: no-preference) {
+  .retail-search {
+    justify-self: end;
+    transition: width 350ms cubic-bezier(.2,.85,.24,1), border-color 160ms, box-shadow 160ms;
+  }
+  .retail-search:not(:focus-within):has(input:placeholder-shown) {
+    width: calc(100% - clamp(12px, 8%, 68px));
+  }
+  .search-submit svg {
+    transition: transform 400ms cubic-bezier(.2,.85,.24,1.12);
+  }
+  .retail-search:focus-within .search-submit svg {
+    transform: translateX(-3px) rotate(-360deg);
+  }
+  @media (max-width: 520px) {
+    .retail-search:not(:focus-within):has(input:placeholder-shown) {
+      width: calc(100% - 10px);
+    }
+  }
+}
+
 .retail-search input {
   min-width: 0;
   height: 46px;
@@ -1254,6 +1276,41 @@ a.product-card:focus-visible {
   pointer-events: none;
 }
 
+/* The real content owns layout immediately. The last shimmer wipes away
+   the same placeholders that were already visible while loading. */
+.catalog-results, .product-main {
+  position: relative;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-reveal {
+    position: absolute;
+    width: 100%;
+    bottom: 0;
+    top: var(--reveal-top);
+    overflow: hidden;
+    align-content: start;
+    z-index: 2;
+    background: var(--page);
+    pointer-events: none;
+    mask-image: linear-gradient(100deg, transparent 40%, #000 59%);
+    mask-size: 300% 100%;
+    animation: reveal-results 460ms cubic-bezier(.28, .08, .18, 1) both;
+  }
+  .skeleton-reveal::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 42%, #fff 53%, transparent 65%);
+    background-size: 300% 100%;
+    animation: reveal-results 460ms cubic-bezier(.28, .08, .18, 1) both;
+  }
+  @keyframes reveal-results {
+    from { mask-position: 100% 0; background-position: 100% 0; }
+    to { mask-position: 0% 0; background-position: 0% 0; }
+  }
+}
+
 .skeleton-card {
   min-height: 390px;
 }
@@ -1450,15 +1507,21 @@ a.product-card:focus-visible {
     width: min(88vw, 360px);
     max-height: 100dvh;
     overflow-y: auto;
-    transform: translateX(-105%);
+    transform-origin: var(--trigger-x, 0px) var(--trigger-y, 0px);
+    transform: scale(.075);
+    opacity: 0;
+    visibility: hidden;
     border: 0;
     border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
     box-shadow: 12px 0 35px rgba(4, 8, 18, 0.22);
-    transition: transform 220ms ease;
+    transition: transform 210ms ease-in, opacity 150ms 60ms, visibility 0s 210ms;
   }
 
   .filters-panel.is-open {
-    transform: translateX(0);
+    transform: scale(1);
+    opacity: 1;
+    visibility: visible;
+    transition: transform 330ms cubic-bezier(.18,.85,.21,1), opacity 120ms, visibility 0s;
   }
 
   .filter-close,

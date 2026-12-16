@@ -574,6 +574,21 @@
     updateFilterIndicators();
   }
 
+  function revealResults(skeleton) {
+    if (!skeleton || skeleton.hidden) return;
+    skeleton.style.setProperty("--reveal-top", `${skeleton.offsetTop}px`);
+    skeleton.classList.add("skeleton-reveal");
+    const sweep = skeleton.getAnimations?.().find(animation => animation.animationName === "reveal-results");
+    const finish = () => {
+      if (!skeleton.classList.contains("skeleton-reveal")) return;
+      skeleton.hidden = true;
+      skeleton.classList.remove("skeleton-reveal");
+      skeleton.style.removeProperty("--reveal-top");
+    };
+    if (sweep) sweep.finished.then(finish, finish);
+    else finish();
+  }
+
   function showLoading() {
     const grid = byId("product-grid");
     const skeleton = byId("catalog-skeleton");
@@ -586,6 +601,7 @@
       grid.setAttribute("aria-busy", "true");
     }
     if (skeleton) {
+      skeleton.classList.remove("skeleton-reveal");
       if (!skeleton.children.length) {
         skeleton.replaceChildren(...Array.from({ length: 8 }, skeletonCard));
       }
@@ -807,7 +823,10 @@
     }
     const skeleton = byId("catalog-skeleton");
     const error = byId("catalog-error");
-    if (skeleton) skeleton.hidden = true;
+    if (skeleton && !skeleton.hidden) {
+      if (visible.length && !skeleton.classList.contains("skeleton-reveal")) revealResults(skeleton);
+      else skeleton.hidden = true;
+    }
     if (error && !error.hidden && loadedProducts.length) error.hidden = false;
     updateCount(visible.length);
     setEmptyState(visible.length, validPriceRange);
@@ -851,7 +870,7 @@
     filterReturnFocus = null;
   }
 
-  function openFilterDrawer() {
+  function openFilterDrawer(event) {
     const panel = byId("filters");
     if (!panel) return;
     if (!mobileFilters?.matches) {
@@ -861,7 +880,10 @@
     }
     if (filterDrawerOpen) return;
     if (cartOpen) closeCart(false);
-    filterReturnFocus = document.activeElement;
+    filterReturnFocus = event.currentTarget;
+    const trigger = filterReturnFocus.getBoundingClientRect();
+    panel.style.setProperty("--trigger-x", `${trigger.left + trigger.width / 2}px`);
+    panel.style.setProperty("--trigger-y", `${trigger.top + trigger.height / 2}px`);
     filterDrawerOpen = true;
     panel.inert = false;
     panel.removeAttribute("aria-hidden");
@@ -875,7 +897,7 @@
     backdrop?.setAttribute('aria-hidden', 'true');
     activateModal(panel, backdrop);
     byId("filter-toggle")?.setAttribute("aria-expanded", "true");
-    byId("filter-close")?.focus();
+    byId("filter-close")?.focus({ preventScroll: true });
   }
 
   function syncFilterDrawerMode() {
@@ -953,7 +975,7 @@
         const action = link.dataset.shopAction;
         if (action === "categories") {
           event.preventDefault();
-          openFilterDrawer();
+          openFilterDrawer(event);
           return;
         }
         if (!catalogReady) return;
@@ -1032,6 +1054,7 @@
   window.shopCatalog = {
     load,
     render,
+    revealResults,
     get products() {
       return loadedProducts.slice();
     }

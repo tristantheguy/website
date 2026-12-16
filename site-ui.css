@@ -1,5 +1,19 @@
 /* Shared accessibility and policy controls. System fonts; no remote assets. */
 [hidden] { display: none !important; }
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(.site-auth-link, .load-more-btn, .purchase-button, .legacy-tool main > button:first-of-type) {
+    translate: var(--pull-x, 0px) var(--pull-y, 0px);
+    transition: translate 260ms cubic-bezier(.2, .85, .27, 1.2), background-color 180ms, border-color 180ms, color 180ms;
+  }
+  :is(.site-auth-link, .load-more-btn, .purchase-button, .legacy-tool main > button:first-of-type) > .button-label {
+    display: inline-block;
+    pointer-events: none;
+    translate: calc(var(--pull-x, 0px) * .8) calc(var(--pull-y, 0px) * .8);
+    transition: translate 190ms cubic-bezier(.16, .8, .29, 1);
+  }
+}
+
 html { scroll-padding-top: 1rem; }
 *:focus-visible { outline: 3px solid #1375d1; outline-offset: 4px; box-shadow: 0 0 0 6px #fff; }
 .site-skip-link { position: fixed; left: 1rem; top: -8rem; z-index: 10000; padding: .8rem 1rem; background: #fff; color: #142441; border: 2px solid #142441; }

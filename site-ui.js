@@ -58,4 +58,32 @@
     if (notice) notice.hidden = false;
   });
   showNotice();
+
+  // Keep keyboard and touch targets still. Wrap only the current text, since
+  // some button labels are refreshed after the page has loaded.
+  const canPull = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  document.querySelectorAll('.site-auth-link, .load-more-btn, .purchase-button, .legacy-tool main > button:first-of-type').forEach((button) => {
+    const release = () => {
+      button.style.removeProperty('--pull-x');
+      button.style.removeProperty('--pull-y');
+    };
+    button.addEventListener('pointermove', (event) => {
+      if (!canPull.matches || event.pointerType !== 'mouse' || button.matches(':disabled')) return;
+      if (!button.children.length) {
+        const label = document.createElement('span');
+        label.className = 'button-label';
+        label.append(...button.childNodes);
+        button.append(label);
+      }
+      const box = button.getBoundingClientRect();
+      const dx = (event.clientX - box.left) / box.width - 0.5;
+      const dy = (event.clientY - box.top) / box.height - 0.5;
+      button.style.setProperty('--pull-x', `${dx * 8}px`);
+      button.style.setProperty('--pull-y', `${dy * 5}px`);
+    });
+    button.addEventListener('pointerleave', release);
+    button.addEventListener('pointercancel', release);
+    button.addEventListener('pointerdown', release);
+    canPull.addEventListener('change', release);
+  });
 })();

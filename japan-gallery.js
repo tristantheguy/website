@@ -149,6 +149,45 @@ function renderTabs(tabs) {
   });
 }
 
+function glideTab(from, to) {
+  tabsEl.querySelector('.tab-ink')?.remove();
+  tabsEl.classList.remove('gliding');
+  if (!from || from === to || !tabsEl.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  const bounds = tabsEl.getBoundingClientRect();
+  const a = from.getBoundingClientRect();
+  const b = to.getBoundingClientRect();
+  const clip = ({top, right, bottom, left}) =>
+    `inset(${top - bounds.top}px ${bounds.right - right}px ${bounds.bottom - bottom}px ${left - bounds.left}px round 999px)`;
+  // Stretch in the direction of travel without spanning two rows on wrap.
+  const frames = [{clipPath: clip(a)}];
+  if (Math.abs(a.top - b.top) < 1) {
+    const lead = b.left > a.left ? .8 : .2;
+    frames.push({clipPath: clip({
+      left: a.left + (b.left - a.left) * (1 - lead),
+      right: a.right + (b.right - a.right) * lead,
+      top: b.top, bottom: b.bottom,
+    }), offset: .45});
+  }
+  frames.push({clipPath: clip(b)});
+  const ink = document.createElement('span');
+  ink.className = 'tab-ink';
+  ink.setAttribute('aria-hidden', 'true');
+  tabsEl.querySelectorAll('.tab-btn').forEach((tab) => {
+    const label = document.createElement('span');
+    label.textContent = tab.textContent;
+    ink.append(label);
+  });
+  tabsEl.append(ink);
+  tabsEl.classList.add('gliding');
+  const travel = ink.animate(frames, {duration: 360, easing: 'cubic-bezier(.32, 0, .2, 1)', fill: 'both'});
+  travel.onfinish = travel.oncancel = () => {
+    if (!ink.isConnected) return;
+    ink.remove();
+    tabsEl.classList.remove('gliding');
+  };
+}
+
 function applyTab(tabName) {
   state.activeTab = tabName;
   state.visibleCount = getInitialVisibleCount();
@@ -162,12 +201,14 @@ function applyTab(tabName) {
 
   state.filteredItems = state.allItems.filter(match);
   renderGrid();
+  const previous = tabsEl.querySelector('.tab-btn[aria-selected="true"]');
   [...tabsEl.querySelectorAll('.tab-btn')].forEach((btn) => {
     const selected = btn.textContent === tabName;
     btn.setAttribute('aria-selected', String(selected));
     btn.tabIndex = selected ? 0 : -1;
     if (selected) panelEl.setAttribute('aria-labelledby', btn.id);
   });
+  glideTab(previous, tabsEl.querySelector('.tab-btn[aria-selected="true"]'));
 }
 
 function renderFeatured(featuredItems) {
